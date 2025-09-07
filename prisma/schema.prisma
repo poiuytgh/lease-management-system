@@ -1,0 +1,188 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  directUrl  = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  READONLY
+  USER
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRING
+  EXPIRED
+  TERMINATED
+  RENEWED
+}
+
+enum BillStatus {
+  UNPAID
+  PENDING_REVIEW
+  PAID
+}
+
+enum IssueStatus {
+  PENDING
+  IN_PROGRESS
+  RESOLVED
+  REJECTED
+}
+
+enum AreaStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum IssueCategory {
+  LOGIN
+  CONTRACT
+  PAYMENT
+  OTHER
+}
+
+enum NotificationType {
+  BILL_NEW
+  BILL_STATUS
+  CONTRACT_EXPIRING
+  ISSUE_UPDATE
+  ROLE_CHANGED
+}
+
+enum EntityType {
+  CONTRACT
+  BILL
+  ISSUE
+  AREA
+  USER
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  username     String   @unique
+  password     String
+  role         Role     @default(USER)
+  avatarUrl    String?
+  phone        String?
+  address      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  contracts     Contract[] @relation("TenantContracts")
+  issues        Issue[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Area {
+  id        String     @id @default(uuid())
+  name      String
+  building  String?
+  floor     String?
+  sizeSqm   Float?
+  status    AreaStatus @default(AVAILABLE)
+  basePrice Float?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  contracts Contract[]
+
+  @@map("areas")
+}
+
+model Contract {
+  id         String         @id @default(uuid())
+  contractNo String         @unique
+  tenantId   String
+  tenant     User           @relation(fields: [tenantId], references: [id], name: "TenantContracts")
+  areaId     String
+  area       Area           @relation(fields: [areaId], references: [id])
+  startDate  DateTime
+  endDate    DateTime
+  status     ContractStatus @default(ACTIVE)
+  rentAmount Float
+  deposit    Float
+  termsUrl   String?        // PDF path in storage
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  bills Bill[]
+
+  @@map("contracts")
+}
+
+model Bill {
+  id             String     @id @default(uuid())
+  contractId     String
+  contract       Contract   @relation(fields: [contractId], references: [id])
+  billingDate    DateTime
+  rent           Float
+  water          Float      @default(0)
+  electricity    Float      @default(0)
+  internet       Float      @default(0)
+  other          Float      @default(0)
+  total          Float
+  status         BillStatus @default(UNPAID)
+  slipUrl        String?
+  paymentDate    DateTime?
+  transactionRef String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([contractId, billingDate])
+  @@map("bills")
+}
+
+model Issue {
+  id        String        @id @default(uuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  title     String
+  detail    String
+  category  IssueCategory
+  status    IssueStatus   @default(PENDING)
+  imageUrls String[]      @default([])
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@map("issues")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  type      NotificationType
+  title     String
+  message   String
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         String     @id @default(uuid())
+  actorId    String?
+  actorRole  Role?
+  action     String     // เช่น "contract.create", "bill.update"
+  entityType EntityType
+  entityId   String
+  meta       Json?
+  createdAt  DateTime   @default(now())
+
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
